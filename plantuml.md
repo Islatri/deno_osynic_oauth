@@ -81,12 +81,12 @@ activate OsuAuth
 OsuAuth-->>OAuthServer: 9. 返回access_token
 deactivate OsuAuth
 deactivate OsuAuth
-OAuthServer->>Webapp: 10. 重定向回webapp\nURL中包含token
+OAuthServer->>Webapp: 10. 重定向回webapp\nFragment中包含token
 deactivate OAuthServer
 Webapp-->>User: 11. 重定向
 User->>Webapp: 12. 访问redirectURI\n获取token
 activate Webapp
-Webapp->>Webapp: 13. 保存token到localStorage
+Webapp->>Webapp: 13. 保存token到sessionStorage
 Webapp->>User: 14. 显示登录成功页面
 deactivate Webapp
 
@@ -101,13 +101,12 @@ title osu! OAuth Server - 服务结构
 
 class OAuthServer {
   - config: Config
-  - corsHeaders: Headers
-  --
+  + createHandler(config, dependencies): Handler
   + handler(req: Request): Promise<Response>
-  + handleRoot(): Response
-  + handleAuth(redirectUri: string): Response
-  + handleCallback(code: string, state: string): Promise<Response>
-  + exchangeToken(code: string): Promise<TokenResponse>
+  - handleAuth(): Response
+  - handleCallback(req: Request): Promise<Response>
+  - createState()/verifyState(): string/boolean
+  - exchangeToken(code: string): Promise<TokenResponse>
 }
 
 class Config {
@@ -126,14 +125,8 @@ class TokenResponse {
   + scope: string
 }
 
-class CallbackData {
-  + code: string
-  + state: string
-}
-
 OAuthServer *-- Config
 OAuthServer *-- TokenResponse
-OAuthServer *-- CallbackData
 
 @enduml
 ```
@@ -165,7 +158,7 @@ title osu! OAuth Server - 组件交互图
 package "前端应用" {
   component [UI组件] as UI
   component [OAuth流程处理] as OAuthHandler
-  component [LocalStorage] as Storage
+  component [SessionStorage] as Storage
 }
 
 package "OAuth服务器" {
@@ -210,20 +203,29 @@ elseif (OPTIONS) then
   :200 CORS预检;
   stop
 elseif (GET /auth) then
+  :生成随机 state 并写入签名 HttpOnly Cookie;
   :302 重定向到osu! OAuth;
   stop
 elseif (GET /callback) then
-  if (是否有code参数?) then (是)
-    :POST请求获取token;
-    if (token获取成功?) then (是)
-      :302 重定向回webapp;
+  if (state 与 Cookie 匹配且未过期?) then (是)
+    if (是否有error参数?) then (是)
+      :400 授权失败，清除 Cookie;
       stop
+    elseif (是否有code参数?) then (是)
+      :POST请求获取token;
+      if (token获取成功?) then (是)
+        :302 重定向回webapp (token 在 Fragment);
+        stop
+      else (否)
+        :502 上游错误，清除 Cookie;
+        stop
+      endif
     else (否)
-      :500 服务器错误;
+      :400 缺少code参数，清除 Cookie;
       stop
     endif
   else (否)
-    :400 缺少code参数;
+    :400 state 无效或过期，清除 Cookie;
     stop
   endif
 else (其他)
@@ -247,7 +249,7 @@ node "本地开发环境" {
 
 node "生产环境 (Deno Deploy)" {
   component [用户浏览器] as ProdBrowser
-  component [OAuth服务器<br/>(deno.dev)] as ProdServer
+  component [OAuth服务器<br/>osynic-oauth.hakochest.deno.net] as ProdServer
 }
 
 cloud "osu! 官方服务" {
@@ -272,11 +274,6 @@ package "运行时" {
   [Deno]
 }
 
-package "依赖库" {
-  [std/http/server]
-  [std/dotenv]
-}
-
 package "协议" {
   [HTTP/1.1]
   [OAuth 2.0]
@@ -290,11 +287,18 @@ package "环境变量" {
   [PORT]
 }
 
-[Deno] --> [std/http/server]
-[Deno] --> [std/dotenv]
-[std/http/server] --> [HTTP/1.1]
+package "原生 Web API" {
+  [Deno.serve]
+  [Web Crypto]
+  [fetch]
+}
+
+[Deno] --> [Deno.serve]
+[Deno] --> [Web Crypto]
+[Deno] --> [fetch]
+[Deno.serve] --> [HTTP/1.1]
 [HTTP/1.1] --> [OAuth 2.0]
-[std/dotenv] --> [环境变量]
+[Web Crypto] --> [环境变量]
 
 @enduml
 ```

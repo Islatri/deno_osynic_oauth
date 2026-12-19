@@ -1,7 +1,11 @@
 {
   "tasks": {
-    "start": "deno run --allow-net --allow-env --allow-read main.ts",
-    "dev": "deno run --allow-net --allow-env --allow-read --watch main.ts"
+    "start": "deno run --env-file=.env --allow-net --allow-env main.ts",
+    "dev": "deno run --env-file=.env --allow-net --allow-env --watch main.ts",
+    "check": "deno check main.ts app.ts config.ts app_test.ts config_test.ts",
+    "test": "deno test --allow-env",
+    "fmt": "deno fmt main.ts app.ts config.ts app_test.ts config_test.ts",
+    "lint": "deno lint main.ts app.ts config.ts app_test.ts config_test.ts"
   },
   "fmt": {
     "useTabs": false,
@@ -15,5 +19,9 @@
     "rules": {
       "tags": ["recommended"]
     }
+  },
+  "deploy": {
+    "org": "hakochest",
+    "app": "osynic-oauth"
   }
 }
