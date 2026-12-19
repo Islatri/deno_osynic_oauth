@@ -20,3 +20,11 @@
 
 - 添加只做质量门禁、不承担生产部署的 GitHub Actions CI 工作流。
 - 添加 `deno task check`、`test`、`fmt`、`lint` 任务。
+
+### Verified - 2026-12-19
+
+- 首次 revision `qdbpz0g7gazj` 因环境变量尚未写入而在 warmup 阶段失败；补全四个环境变量并推送 `4883f4d` 后，GitHub 集成的 Production revision `7cgz182frhb5` 到达 `routed`。
+- 线上实测：`GET /` 与 `HEAD /` 200；`GET /auth` 302 到 osu!，state 每次随机且带 `Secure; HttpOnly; SameSite=Lax` Cookie；有效 state 缺少 code 或带 `error` 时 400 并清除 Cookie；伪造 state 400；未知路径 404；`POST /auth` 405。线上日志未包含 Client Secret。
+- `deno deploy apps get` 显示 `productionUrl=https://osynic-oauth.hakochest.deno.net`、Production timeline 的 active revision 为成功 revision；GitHub Actions 在 `cf847ac` 与 `4883f4d` 上均通过。
+- 配套前端 `leptos_osuapi_playground` 的 `7197636` 已发布到 `osynic-osuapi`（revision `z2q7z81mceb0` `routed`），线上 WASM 已包含新 `/auth` 入口且不再包含旧 `osynic-oauth.deno.dev`。
+- 尚未用真实用户登录完成授权码交换：维护者仍需确认 osu! 应用已登记 `https://osynic-oauth.hakochest.deno.net/callback` 后做一次真实登录验证。
